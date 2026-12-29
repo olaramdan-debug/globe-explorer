@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b3550">
+<title>Globe Explorer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clear, friendly geography teacher, readable at arm's length on a phone
+   IDEA: a classroom desk globe you spin with your thumb
+   PICTURE: the rotating globe itself, continents in distinct colours
+   COLOUR and TYPE: deep ocean blue ground, each continent its own colour, coral for "selected"; Rubik, large sizes
+   LAYOUT: one column: globe, continent buttons, search, then the info panel */
+:root{color-scheme:light dark;--bg:light-dark(#0b3550,#041c2c);--card:light-dark(#ffffff,#0e2f47);--ink:light-dark(#10263a,#eef6fb);--soft:light-dark(#4f6577,#a9c1d1);--coral:#ff6b5b;--ok:#1fb57a;--btn:light-dark(#eef4f8,#16405e);--tint:light-dark(#fff6dc,#123b58)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+button{font:inherit;cursor:pointer;border:0;color:inherit}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+.wrap{max-width:600px;margin:0 auto;padding:0 14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+html,body{height:100%}
+body{padding:0;overflow:hidden;display:flex;flex-direction:column;height:100dvh}
+.hd{display:flex;align-items:center;justify-content:space-between;color:#fff;padding:calc(8px + env(safe-area-inset-top)) 16px 4px}
+.hd h1{margin:0;font-size:22px;font-weight:800}
+.fs{background:#ffd166;color:#10263a;border-radius:999px;padding:8px 14px;min-height:44px;font-size:15px;font-weight:700}
+@media (display-mode:standalone),(display-mode:fullscreen){.fs{display:none!important}}
+:fullscreen .hd{padding-top:calc(14px + env(safe-area-inset-top))}
+.gw{position:relative;margin:0 auto;width:min(100% - 16px,46dvh);aspect-ratio:1;touch-action:none;user-select:none;-webkit-user-select:none;flex:none}
+#globe{width:100%;height:100%;display:block}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:#cfe3ef;font-size:17px;text-align:center}
+.zb{position:absolute;right:0;bottom:0;display:grid;gap:8px}
+.zb button{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.94);color:#0b3550;font-size:24px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.3);line-height:1}
+.hint{position:absolute;left:0;bottom:6px;background:rgba(0,0,0,.5);color:#fff;font-size:13px;padding:5px 10px;border-radius:999px;pointer-events:none}
+.sheet{flex:1;min-height:0;background:var(--card);border-radius:22px 22px 0 0;margin-top:8px;display:flex;flex-direction:column;box-shadow:0 -6px 24px rgba(0,0,0,.25)}
+.tabtop{flex:none;padding:12px 14px 4px}
+.scroller{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 14px 18px;overscroll-behavior:contain}
+.conts{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:6px}
+.conts::-webkit-scrollbar{display:none}
+.conts button{flex:none;background:var(--btn);border-radius:999px;min-height:46px;padding:8px 16px;display:flex;align-items:center;gap:8px;font-weight:500;font-size:16px;white-space:nowrap}
+.conts button i{width:14px;height:14px;border-radius:50%}
+.conts button.on{background:var(--ink);color:var(--card)}
+.find input{width:100%;font:inherit;font-size:17px;border:2px solid var(--btn);border-radius:14px;padding:12px 14px;min-height:52px;background:var(--card);color:var(--ink)}
+.res button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;padding:10px 4px;min-height:58px;border-bottom:1px solid var(--btn)}
+.res button span:first-child{font-size:30px}
+.res small{color:var(--soft)}
+nav{flex:none;display:flex;background:var(--card);border-top:1px solid var(--btn);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border-radius:14px;min-height:58px;font-size:13px;font-weight:500;color:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav button b{font-size:22px;line-height:1}
+nav button.on{color:var(--ink);background:var(--btn)}
+.hide{display:none!important}
+</style>
+<div class="hd"><h1>Globe Explorer</h1><button class="fs" id="fs" aria-label="Full screen">⛶ Full screen</button></div>
+<div class="gw" id="gw">
+  <canvas id="globe" aria-label="Rotating globe. Drag to spin, tap a country."></canvas>
+  <div class="load" id="load">Loading the globe…</div>
+  <div class="ask" id="ask"></div><span class="hint" id="hint">Drag to spin · tap a country</span>
+  <div class="zb"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+</div>
+<div class="sheet">
+  <div class="tabtop">
+    <div class="conts" id="conts"></div>
+    <div class="find hide" id="find"><input id="q" type="search" placeholder="Country, capital or city…" aria-label="Find a country" autocomplete="off"></div>
+  </div>
+  <div class="scroller" id="scroller"><div class="res hide" id="res"></div><section id="panel"></section></div>
+</div>
+<nav id="nav"><button data-tab="explore" class="on"><b>🌍</b>Explore</button><button data-tab="search"><b>🔍</b>Search</button><button data-tab="games"><b>🧠</b>Memory games</button></nav>
+<style>
+.card{animation:pop .25s}
+@keyframes pop{from{transform:translateY(8px);opacity:0}}
+.card h2{margin:0;font-size:30px;line-height:1.1;font-weight:800}
+.card h3{margin:20px 0 8px;font-size:20px}
+.sub{color:var(--soft);margin:4px 0 0;font-size:16px}
+.band{height:10px;border-radius:9px;margin:-4px 0 14px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.facts div{background:var(--btn);border-radius:14px;padding:10px 12px}
+.facts span{display:block;font-size:14px;color:var(--soft)}
+.facts strong{font-size:17px;line-height:1.3;display:block}
+.facts .wide{grid-column:1/-1}
+.facts .cap strong{font-size:24px;color:var(--coral)}
+.tip{background:var(--tint);border-radius:14px;padding:12px 14px;margin-top:10px}
+.flag{font-size:88px;line-height:1;margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips span{background:var(--btn);border-radius:999px;padding:8px 14px;font-size:16px}
+.chips span.capc{background:var(--coral);color:#fff;font-weight:700}
+.clist{display:grid;gap:6px}
+.clist button{display:flex;gap:12px;align-items:center;background:var(--btn);border-radius:14px;padding:10px 14px;min-height:56px;text-align:left;width:100%}
+.clist button span:first-child{font-size:30px;flex:none}
+.clist small{display:block;color:var(--soft);font-size:15px}
+.big{display:block;width:100%;background:var(--coral);color:#fff;border-radius:14px;padding:15px;font-size:18px;font-weight:700;min-height:56px;margin-top:14px}
+.big.alt{background:var(--btn);color:var(--ink)}
+.row{display:flex;gap:10px}.row .big{flex:1}
+.top{display:flex;justify-content:space-between;color:var(--soft);font-size:15px;margin-bottom:8px}
+.bar{height:8px;background:var(--btn);border-radius:9px;overflow:hidden;margin-bottom:14px}.bar i{display:block;height:100%;background:var(--coral)}
+.qpic{font-size:96px;line-height:1.1;text-align:center;margin:4px 0 8px}
+.prompt{font-size:22px;font-weight:700;line-height:1.3;margin:0 0 14px}
+.opts{display:grid;gap:10px}
+.opts button{background:var(--btn);border-radius:14px;padding:14px 16px;min-height:56px;text-align:left;font-size:18px;font-weight:500}
+.opts button.right{background:var(--ok);color:#fff}.opts button.wrong{background:var(--coral);color:#fff}
+.fb{margin-top:14px;padding:14px;border-radius:14px;background:var(--tint)}
+.fb b{display:block;font-size:19px}
+.score{font-size:68px;font-weight:800;line-height:1;color:var(--coral);text-align:center;margin-top:8px}
+.note{color:var(--soft);font-size:14px;margin-top:14px}
+.mg{display:block;width:100%;background:#ffd166;color:#10263a;border-radius:14px;padding:12px 16px;min-height:60px;font-size:19px;font-weight:700;text-align:left;margin-bottom:12px}
+.mg small{display:block;font-size:14px;font-weight:500}
+.ask{position:absolute;left:6px;right:6px;top:6px;pointer-events:auto;background:rgba(16,38,58,.92);color:#fff;border-radius:16px;padding:10px 14px;font-size:19px;font-weight:700;display:none;z-index:3;text-align:center;line-height:1.3}
+.ask.on{display:block}.ask small{display:block;font-size:15px;font-weight:500;color:#cfe3ef}
+.askn{display:block;width:100%;margin-top:8px;background:#fff;color:#10263a;border-radius:12px;min-height:48px;font-size:17px;font-weight:700}
+.ask.good{background:rgba(31,181,122,.95)}.ask.bad{background:rgba(255,59,47,.95)}
+.scope{display:flex;flex-wrap:wrap;gap:8px}
+.scope button{background:var(--btn);border-radius:999px;padding:10px 16px;min-height:48px;font-size:16px;font-weight:500}
+.scope button.on{background:var(--coral);color:#fff}
+.game{display:flex;gap:14px;align-items:center;background:var(--btn);border-radius:16px;padding:14px;min-height:76px;text-align:left;width:100%;margin-top:10px}
+.game span:first-child{font-size:40px;flex:none}.game small{display:block;color:var(--soft);font-size:15px}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.fg div{background:var(--btn);border-radius:16px;padding:12px;text-align:center}
+.fg .fl{font-size:64px;line-height:1.1;display:block}
+.fg b{font-size:17px;line-height:1.25;display:block}
+</style>
+<style>
+.ask{position:absolute;left:0;right:0;top:0;pointer-events:auto;background:rgba(16,38,58,.94);color:#fff;border-radius:16px;padding:8px 12px;font-size:18px;font-weight:700;display:none;z-index:3;text-align:center;line-height:1.3}
+.ask.on{display:block}.ask small{display:block;font-size:14px;font-weight:500;color:#cfe3ef}
+.ask.good{background:rgba(31,181,122,.96)}.ask.bad{background:rgba(255,59,47,.96)}
+.askn{display:block;width:100%;margin-top:6px;background:#fff;color:#10263a;border-radius:12px;min-height:46px;font-size:17px;font-weight:700}
+.card h2{font-size:26px}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+{
+const CONT={
+"Africa":{col:"#f7d35c",ll:[20,4],area:"30.3 million km²",pop:"about 1.5 billion",hi:"Mount Kilimanjaro, 5,895 m (Tanzania)",riv:"The Nile, about 6,650 km",big:"Algeria",sm:"Seychelles",
+ facts:["The Sahara is the largest hot desert in the world, about the size of the United States.","Africa has the most countries of any continent: 54.","Humans first evolved in Africa; the oldest human fossils were found here."]},
+"Asia":{col:"#f2837b",ll:[90,32],area:"44.6 million km²",pop:"about 4.8 billion",hi:"Mount Everest, 8,849 m (Nepal–China)",riv:"The Yangtze, about 6,300 km",big:"China (Russia is bigger but spans Europe too)",sm:"Maldives",
+ facts:["Asia is the largest continent and home to about 6 in 10 people on Earth.","The Dead Sea, on Jordan's border, is the lowest point on land, about 430 m below sea level.","China and India each have over 1.4 billion people."]},
+"Europe":{col:"#c9b3ec",ll:[15,50],area:"10.2 million km²",pop:"about 745 million",hi:"Mount Elbrus, 5,642 m (Russia)",riv:"The Volga, about 3,530 km",big:"Russia (European part)",sm:"Vatican City, the smallest country in the world",
+ facts:["Europe and Asia share one landmass, called Eurasia; the Ural Mountains are the usual dividing line.","Many European countries share the euro as their currency.","Istanbul is the only major city that sits on two continents."]},
+"North America":{col:"#ffa463",ll:[-95,35],area:"24.7 million km²",pop:"about 600 million",hi:"Denali, 6,190 m (Alaska, USA)",riv:"The Missouri–Mississippi system, about 6,275 km",big:"Canada",sm:"Saint Kitts and Nevis",
+ facts:["North America includes Central America and the Caribbean islands.","Greenland, the world's largest island, belongs to this continent (it is part of the Kingdom of Denmark).","Lake Superior is the largest freshwater lake by surface area."]},
+"South America":{col:"#9fd356",ll:[-60,-18],area:"17.8 million km²",pop:"about 435 million",hi:"Aconcagua, 6,961 m (Argentina)",riv:"The Amazon, about 6,400 km, the largest river by water flow",big:"Brazil",sm:"Suriname",
+ facts:["The Amazon rainforest is the largest tropical rainforest on Earth.","Angel Falls in Venezuela is the world's tallest waterfall, 979 m.","The Andes are the longest mountain range above sea level, about 7,000 km."]},
+"Oceania":{col:"#ef8fd0",ll:[145,-22],area:"8.5 million km²",pop:"about 45 million",hi:"Puncak Jaya, 4,884 m (New Guinea, Indonesia)",riv:"The Murray, about 2,500 km (Australia)",big:"Australia",sm:"Nauru",
+ facts:["Oceania is made up of Australia and thousands of Pacific islands.","The Great Barrier Reef is the largest coral reef system in the world.","Australia is both a country and a continent."]},
+"Antarctica":{col:"#e8eef2",ll:[0,-82],area:"14.2 million km²",pop:"no permanent residents, only scientists",hi:"Vinson Massif, 4,892 m",riv:"No rivers, only ice",big:"No countries",sm:"—",
+ facts:["Antarctica holds about 90% of the world's ice.","It is the coldest, windiest and driest continent.","The Antarctic Treaty (1959) keeps it for peace and science; no country owns it."]}
+};
+// map shapes that are not in the country list
+const EXTRA={"304":"North America","010":"Antarctica","260":"Antarctica","732":"Africa","238":"South America","540":"Oceania","630":"North America","Somaliland":"Africa","N. Cyprus":"Asia"};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>n.toLocaleString("en-US");
+const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+let flash=null,K=[],byG={},F110=[],F50=null,sel=null,focus=null,fine=true;
+const cv=document.getElementById("globe"),ctx=cv.getContext("2d"),gw=document.getElementById("gw");
+const proj=d3.geoOrthographic().clipAngle(90).precision(.6),path=d3.geoPath(proj,ctx),grat=d3.geoGraticule10();
+let rot=[-36,-25,0],zoom=1,Wd=300,spin=true;
+
+function size(){const r=gw.getBoundingClientRect();Wd=r.width;const d=Math.min(window.devicePixelRatio||1,3);cv.width=Wd*d;cv.height=Wd*d;ctx.setTransform(d,0,0,d,0,0);draw()}
+function contOf(f){const c=byG[f.id];return c?c.k:EXTRA[f.id]||null}
+function draw(){
+  if(!F110.length)return;
+  proj.translate([Wd/2,Wd/2]).scale(Wd/2*.94*zoom).rotate(rot);
+  ctx.clearRect(0,0,Wd,Wd);
+  const g=ctx.createRadialGradient(Wd*.38,Wd*.32,Wd*.05,Wd/2,Wd/2,Wd/2*zoom);g.addColorStop(0,"#3d8bc2");g.addColorStop(1,"#0f4f7d");
+  ctx.beginPath();path({type:"Sphere"});ctx.fillStyle=g;ctx.fill();
+  ctx.beginPath();path(grat);ctx.strokeStyle="rgba(255,255,255,.18)";ctx.lineWidth=.8;ctx.stroke();
+  const feats=fine&&F50?F50:F110;
+  for(const f of feats){
+    const k=contOf(f),c=byG[f.id];
+    ctx.beginPath();path(f);
+    ctx.globalAlpha=focus&&k!==focus?.55:1;
+    ctx.fillStyle=flash&&c===flash?"#ff3b2f":sel&&c===sel?"#ffffff":k?CONT[k].col:"#b9c4cc";ctx.fill();
+    ctx.globalAlpha=1;if(sel&&c===sel){ctx.strokeStyle="#ff3b2f";ctx.lineWidth=2.5}else{ctx.strokeStyle="rgba(255,255,255,.85)";ctx.lineWidth=fine?.8:.6}ctx.stroke();
+  }
+  ctx.beginPath();path({type:"Sphere"});ctx.strokeStyle="rgba(255,255,255,.5)";ctx.lineWidth=1.5;ctx.stroke();
+  if(sel){const pt=[sel.p[1],sel.p[0]];
+    if(d3.geoDistance(pt,[-rot[0],-rot[1]])<1.45){const [x,y]=proj(pt);
+      ctx.beginPath();ctx.arc(x,y,8,0,7);ctx.fillStyle="#ff6b5b";ctx.fill();ctx.lineWidth=3;ctx.strokeStyle="#fff";ctx.stroke();
+      ctx.font="700 16px Rubik,sans-serif";const t=sel.n.replace(/ \(.*/,""),w=ctx.measureText(t).width;
+      let lx=Math.min(Math.max(x-w/2,6),Wd-w-6),ly=y-16;if(ly<20)ly=y+30;
+      ctx.fillStyle="rgba(0,0,0,.6)";ctx.beginPath();ctx.roundRect(lx-8,ly-17,w+16,24,12);ctx.fill();ctx.fillStyle="#fff";ctx.fillText(t,lx,ly)}
+  }
+}
+let anim=null;
+function flyTo(lng,lat,z){
+  spin=false;if(anim)anim.stop();
+  const r0=rot.slice(),z0=zoom,r1=[-lng,-Math.max(-70,Math.min(70,lat)),0],z1=z??zoom;
+  // shortest way round
+  while(r1[0]-r0[0]>180)r1[0]-=360;while(r1[0]-r0[0]<-180)r1[0]+=360;
+  const ir=d3.interpolate(r0,r1),iz=d3.interpolate(z0,z1);fine=false;
+  anim=d3.timer(e=>{const t=Math.min(1,e/900),k=d3.easeCubicInOut(t);rot=ir(k);zoom=iz(k);if(t===1){anim.stop();anim=null;fine=true}draw()});
+}
+// spin slowly until touched
+d3.timer(()=>{if(spin&&F110.length){rot[0]+=.12;fine=false;draw()}});
+
+// drag, pinch, tap
+const P=new Map();let start=null,moved=0,pinch0=null;
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);spin=false;if(anim){anim.stop();anim=null}
+  if(P.size===1){start={x:e.clientX,y:e.clientY,t:Date.now()};moved=0}else{const [a,b]=[...P.values()];pinch0={d:Math.hypot(a[0]-b[0],a[1]-b[1]),z:zoom};moved=99}
+  document.getElementById("hint").style.display="none"});
+cv.addEventListener("pointermove",e=>{if(!P.has(e.pointerId))return;const prev=P.get(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);fine=false;
+  if(P.size>=2&&pinch0){const [a,b]=[...P.values()];zoom=Math.max(1,Math.min(8,pinch0.z*Math.hypot(a[0]-b[0],a[1]-b[1])/pinch0.d));draw();return}
+  const dx=e.clientX-prev[0],dy=e.clientY-prev[1];moved+=Math.abs(dx)+Math.abs(dy);
+  const k=180/(Math.PI*Wd/2*.94*zoom);rot[0]+=dx*k*1.1;rot[1]=Math.max(-85,Math.min(85,rot[1]-dy*k*1.1));draw()});
+function up(e){if(!P.has(e.pointerId))return;P.delete(e.pointerId);if(P.size<2)pinch0=null;
+  if(P.size===0){fine=true;if(start&&moved<8&&Date.now()-start.t<500){const r=cv.getBoundingClientRect();tap(e.clientX-r.left,e.clientY-r.top)}else draw();start=null}}
+cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+function tap(x,y){
+  const ll=proj.invert([x,y]);if(!ll||d3.geoDistance(ll,[-rot[0],-rot[1]])>1.55)return draw();
+  const f=(F50||F110).find(f=>d3.geoContains(f,ll));
+  const c=f&&byG[f.id];if(G&&G.mode==="map"){if(G.live)mapTap(c);else draw();return}if(c)showCountry(c,false);else{if(f&&contOf(f))showCont(contOf(f));else draw()}
+}
+document.getElementById("zin").onclick=()=>{const c=proj.invert([Wd/2,Wd/2]);flyTo(c[0],c[1],Math.min(8,zoom*1.6))};
+document.getElementById("zout").onclick=()=>{const c=proj.invert([Wd/2,Wd/2]);flyTo(c[0],c[1],Math.max(1,zoom/1.6))};
+new ResizeObserver(size).observe(gw);
+
+// continent buttons
+const cb=document.getElementById("conts");
+cb.innerHTML=Object.entries(CONT).map(([n,c])=>`<button data-c="${n}"><i style="background:${c.col}"></i>${n}</button>`).join("");
+cb.addEventListener("click",e=>{const b=e.target.closest("button");if(b){if(G){G=null;hideAsk()}showCont(b.dataset.c)}});
+function markCont(){cb.querySelectorAll("button").forEach(b=>{const on=b.dataset.c===focus;b.classList.toggle("on",on);if(on)b.scrollIntoView({inline:"center",block:"nearest"})})}
+
+// search
+const q=document.getElementById("q"),res=document.getElementById("res");
+q.addEventListener("input",()=>{const t=q.value.trim().toLowerCase();if(!t){res.innerHTML="";return}
+  const rank=c=>{const n=c.n.toLowerCase();return n.startsWith(t)?0:n.includes(t)?1:c.c.toLowerCase().includes(t)?2:c.y.some(y=>y.toLowerCase().includes(t))?3:9};const m=K.filter(c=>rank(c)<9).sort((x,y)=>rank(x)-rank(y)).slice(0,8);
+  res.innerHTML=m.length?m.map(c=>`<button data-i="${c.i}"><span>${c.f}</span><span><b>${esc(c.n)}</b><br><small>${esc(c.c)}</small></span></button>`).join(""):`<p style="padding:14px 4px;margin:0">No match. Check the spelling.</p>`});
+res.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(G){G=null;hideAsk()}q.blur();showCountry(K.find(c=>c.i===b.dataset.i),true)});
+
+const panel=document.getElementById("panel");
+const nav=document.getElementById("nav"),findEl=document.getElementById("find");
+function setTab(t){nav.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
+  cb.classList.toggle("hide",t!=="explore");findEl.classList.toggle("hide",t!=="search");res.classList.toggle("hide",t!=="search");if(t!=="search")res.innerHTML="";}
+nav.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const t=b.dataset.tab;if(G&&t!=="games"){G=null;hideAsk()}
+  if(t==="explore"){setTab(t);focus=null;sel=null;markCont();draw();welcome()}
+  else if(t==="search"){setTab(t);panel.innerHTML=`<p class="sub">Type a country, capital or city. Tap a result to fly there.</p>`;setTimeout(()=>q.focus(),50)}
+  else{gamesMenu()}});
+
+const scroller=document.getElementById("scroller");const toPanel=()=>scroller.scrollTo({top:0});
+
+function welcome(){
+  panel.innerHTML=`<div class="card"><h2>The world at a glance</h2><p class="sub">7 continents · ${K.filter(c=>!c.t).length} countries · ${K.filter(c=>c.t).length} territories · 5 oceans</p>
+  <div class="facts"><div><span>Largest continent</span><strong>Asia</strong></div><div><span>Smallest continent</span><strong>Oceania (Australia)</strong></div>
+  <div><span>Most countries</span><strong>Africa (54)</strong></div><div><span>Largest ocean</span><strong>Pacific</strong></div>
+  <div class="wide"><span>The 5 oceans</span><strong>Pacific, Atlantic, Indian, Southern, Arctic</strong></div></div>
+  <div class="tip">Tap a continent above (swipe the row for more), or tap any country on the globe. Each continent ends with a <b>Quiz me</b> button. For flag and map games, tap <b>Memory games</b> below.</div></div>`;
+}
+
+function showCont(n,scroll=true){
+  setTab("explore");const c=CONT[n];focus=n;sel=null;markCont();flyTo(c.ll[0],c.ll[1],n==="Antarctica"?1.2:n==="Europe"?2.2:n==="Oceania"?1.5:1.3);
+  const list=K.filter(x=>x.k===n&&!x.t),terr=K.filter(x=>x.k===n&&x.t);
+  panel.innerHTML=`<div class="card"><div class="band" style="background:${c.col}"></div><h2>${n}</h2><p class="sub">${list.length?list.length+" countries":"No countries"}${terr.length?" · "+terr.length+" territories":""}</p>
+  <div class="facts"><div><span>Size</span><strong>${c.area}</strong></div><div><span>People</span><strong>${c.pop}</strong></div>
+  <div class="wide"><span>Highest point</span><strong>${c.hi}</strong></div><div class="wide"><span>Longest river</span><strong>${c.riv}</strong></div>
+  <div><span>Largest country</span><strong>${c.big}</strong></div><div><span>Smallest country</span><strong>${c.sm}</strong></div></div>
+  <h3>Good to know</h3>${c.facts.map(f=>`<div class="tip">${esc(f)}</div>`).join("")}
+  ${list.length?`<h3>Countries and capitals</h3><div class="clist">${list.map(x=>`<button data-i="${x.i}"><span>${x.f}</span><span><b>${esc(x.n)}</b><small>${esc(x.c)}</small></span></button>`).join("")}</div>
+  `:""}${terr.length?`<h3>Territories (not independent countries)</h3><div class="clist">${terr.map(x=>`<button data-i="${x.i}"><span>${x.f}</span><span><b>${esc(x.n)}</b><small>${esc(x.t)}</small></span></button>`).join("")}</div>`:""}${list.length?`<button class="big" data-quiz="${n}">Quiz me on ${n}${best(n)}</button>`:""}</div>`;
+  if(scroll)toPanel();
+}
+function showCountry(c,fly){
+  setTab("explore");sel=c;focus=c.k;markCont();flyTo(c.p[1],c.p[0],Math.max(zoom,c.a<30000?4:c.a<300000?2.6:c.a<2e6?1.8:1.3));
+  panel.innerHTML=`<div class="card"><div class="band" style="background:${CONT[c.k].col}"></div><div class="flag">${c.f}</div><h2>${esc(c.n)}</h2><p class="sub">${esc(c.o)}</p>${c.t?`<div class="tip"><b>A territory, not an independent country.</b><br>Belongs to: ${esc(c.t)}</div>`:""}
+  <div class="facts"><div class="wide cap"><span>${c.t?"Capital / main town":"Capital"}</span><strong>${esc(c.c||"—")}</strong></div>
+  <div><span>Continent</span><strong>${esc(c.k)}</strong></div><div><span>Region</span><strong>${esc(c.s||c.k)}</strong></div>
+  <div><span>Area</span><strong>${fmt(c.a)} km²</strong></div><div><span>Currency</span><strong>${esc(c.m||"—")}</strong></div>
+  <div class="wide"><span>Languages</span><strong>${esc(c.l||"—")}</strong></div></div>
+  <h3>Main cities</h3><div class="chips"><span class="capc">★ ${esc(c.c.replace(/ \(.*|;.*/,""))}</span>${c.y.map(y=>`<span>${esc(y)}</span>`).join("")}</div>
+  ${c.ll?`<div class="tip">${esc(c.n)} is landlocked: it has no coastline.</div>`:""}
+  <div class="row"><button class="big alt" data-c="${c.k}">← ${c.k}</button>${c.k!=="Antarctica"?`<button class="big" data-quiz="${c.k}">Quiz me</button>`:""}</div></div>`;
+  toPanel();
+}
+
+// quiz on one continent
+const shortCap=c=>c.c.replace(/ \(.*|;.*|,.*| and .*/,"");
+let Z=null;
+function best(n){let b=null;try{b=JSON.parse(localStorage.getItem("geo1")||"{}")[n]}catch(e){}return b!=null?` (best ${b}/10)`:""}
+function makeQuiz(n){
+  const L=K.filter(x=>x.k===n&&!x.t),capOK=L.filter(x=>!["ISR","PSE"].includes(x.i)),qs=[];
+  const opts=(a,pool)=>shuf([a,...shuf(pool.filter(v=>v!==a)).filter((v,i,s)=>s.indexOf(v)===i).slice(0,3)]);
+  for(const c of shuf(L).slice(0,10)){
+    const types=["flag","rev"];if(capOK.includes(c))types.push("cap","cap");if(c.y.length)types.push("city");
+    const t=types[Math.floor(Math.random()*types.length)];
+    if(t==="cap")qs.push({pic:c.f,q:`What is the capital of ${c.n}?`,a:shortCap(c),o:opts(shortCap(c),capOK.map(shortCap)),ex:`${c.f} The capital of ${c.n} is ${c.c}.`,c});
+    else if(t==="rev"&&capOK.includes(c))qs.push({pic:"🏛️",q:`${shortCap(c)} is the capital of…`,a:c.n,o:opts(c.n,L.map(x=>x.n)),ex:`${c.f} ${shortCap(c)} is the capital of ${c.n}.`,c});
+    else if(t==="city"){const y=c.y[Math.floor(Math.random()*c.y.length)];qs.push({pic:"🏙️",q:`Which country is ${y} in?`,a:c.n,o:opts(c.n,L.map(x=>x.n)),ex:`${c.f} ${y} is in ${c.n}. Capital: ${c.c}.`,c})}
+    else qs.push({pic:c.f,q:"Which country has this flag?",a:c.n,o:opts(c.n,L.map(x=>x.n)),ex:`${c.f} That's ${c.n}.`,c});
+  }
+  return qs;
+}
+function startQuiz(n){Z={n,qs:makeQuiz(n),i:0,s:0,wrong:[]};drawQ();toPanel()}
+function drawQ(){
+  const q=Z.qs[Z.i];sel=null;draw();
+  panel.innerHTML=`<div class="card"><div class="top"><span>${Z.n} quiz</span><span>Question ${Z.i+1} of ${Z.qs.length} · score ${Z.s}</span></div>
+  <div class="bar"><i style="width:${Z.i/Z.qs.length*100}%"></i></div><div class="qpic">${q.pic}</div><p class="prompt">${esc(q.q)}</p>
+  <div class="opts">${q.o.map((o,k)=>`<button data-k="${k}">${esc(o)}</button>`).join("")}</div><div id="fb"></div></div>`;Z.done=false;
+}
+function answer(k){
+  if(Z.done)return;Z.done=true;const q=Z.qs[Z.i],ok=q.o[k]===q.a;if(ok)Z.s++;else Z.wrong.push(q.c);
+  panel.querySelectorAll(".opts button").forEach((b,i)=>{if(q.o[i]===q.a)b.classList.add("right");else if(i===k)b.classList.add("wrong")});
+  sel=q.c;flyTo(q.c.p[1],q.c.p[0]);
+  const fb=document.getElementById("fb");fb.innerHTML=`<div class="fb"><b>${ok?"✅ Correct!":"❌ Not quite"}</b>${esc(q.ex)} It's now shown on the globe.</div><button class="big" data-next="1">${Z.i+1<Z.qs.length?"Next question":"See my score"}</button>`;
+  fb.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function results(){
+  const n=Z.qs.length;try{const b=JSON.parse(localStorage.getItem("geo1")||"{}");b[Z.n]=Math.max(b[Z.n]||0,Z.s);localStorage.setItem("geo1",JSON.stringify(b))}catch(e){}
+  sel=null;draw();
+  panel.innerHTML=`<div class="card"><div class="qpic">${Z.s>=8?"🏆":Z.s>=5?"🌟":"💪"}</div><div class="score">${Z.s}/${n}</div>
+  <p class="prompt" style="text-align:center">${Z.s>=8?"Excellent geography!":Z.s>=5?"Good job, keep practising!":"Read the facts again, then retry."}</p>
+  ${Z.wrong.length?`<h3>Learn these again</h3><div class="clist">${Z.wrong.map(x=>`<button data-i="${x.i}"><span>${x.f}</span><span><b>${esc(x.n)}</b><small>${esc(x.c)}</small></span></button>`).join("")}</div>`:""}
+  <div class="row"><button class="big alt" data-c="${Z.n}">Study ${Z.n}</button><button class="big" data-quiz="${Z.n}">Try again</button></div></div>`;toPanel();
+}
+panel.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.g||b.dataset.scope||b.dataset.game||b.dataset.look||b.dataset.fk!==undefined)return onGame(b);
+  if(G){G=null;hideAsk()}
+  if(b.dataset.i)showCountry(K.find(c=>c.i===b.dataset.i),true);
+  else if(b.dataset.c)showCont(b.dataset.c);
+  else if(b.dataset.quiz)startQuiz(b.dataset.quiz);
+  else if(b.dataset.k!==undefined)answer(+b.dataset.k);
+  else if(b.dataset.next){Z.i++;Z.i<Z.qs.length?drawQ():results()}});
+
+
+// ---------- memory games ----------
+let G=null,scope="World";
+const ask=document.getElementById("ask");
+function setAsk(html,cls){ask.className="ask on "+(cls||"");ask.innerHTML=html}
+function hideAsk(){ask.className="ask"}
+
+function pool(kind){let p=K.filter(c=>!c.t&&(scope==="World"||c.k===scope));if(kind==="map")p=p.filter(c=>c.g&&c.a>=40000);return p}
+function gamesMenu(){
+  setTab("games");G=null;hideAsk();focus=scope==="World"?null:scope;sel=null;markCont();draw();
+  const sc=["World",...Object.keys(CONT).filter(n=>n!=="Antarctica")];
+  panel.innerHTML=`<div class="card"><h2>Memory games</h2><p class="sub">Study 10, then see how many you remember.</p>
+  <h3>Choose an area</h3><div class="scope">${sc.map(n=>`<button data-scope="${n}" class="${n===scope?"on":""}">${n}</button>`).join("")}</div>
+  <h3>Choose a game</h3>
+  <button class="game" data-game="flag"><span>🏳️</span><span><b>Flag memory</b><small>Study 10 flags and their names, then name each flag.</small></span></button>
+  <button class="game" data-game="map"><span>📍</span><span><b>Find it on the map</b><small>Study where 10 countries are, then tap each one on the globe.</small></span></button></div>`;
+  toPanel();
+}
+function newGame(mode){
+  const p=pool(mode),items=shuf(p).slice(0,10);G={mode,items,i:0,s:0,wrong:[],live:false,tries:0};
+  if(mode==="flag")flagStudy();else mapStudy();
+}
+// Flag memory
+function flagStudy(){
+  hideAsk();
+  panel.innerHTML=`<div class="card"><div class="top"><span>Flag memory · ${esc(scope)}</span><span>Step 1: study</span></div>
+  <h2>Remember these 10 flags</h2><p class="sub">Take your time. Say each name out loud; it helps it stick.</p>
+  <div class="fg">${G.items.map(c=>`<div><span class="fl">${c.f}</span><b>${esc(c.n)}</b></div>`).join("")}</div>
+  <button class="big" data-g="flagquiz">I'm ready, test me</button><button class="big alt" data-g="menu">Back to games</button></div>`;toPanel();
+}
+function flagQ(){
+  const c=G.order[G.i],n=G.order.length,names=G.items.map(x=>x.n);
+  G.opts=shuf([c.n,...shuf(names.filter(x=>x!==c.n)).slice(0,3)]);G.done=false;
+  panel.innerHTML=`<div class="card"><div class="top"><span>Flag memory</span><span>Flag ${G.i+1} of ${n} · score ${G.s}</span></div>
+  <div class="bar"><i style="width:${G.i/n*100}%"></i></div><div class="qpic">${c.f}</div><p class="prompt">Which country is this?</p>
+  <div class="opts">${G.opts.map((o,k)=>`<button data-fk="${k}">${esc(o)}</button>`).join("")}</div><div id="fb"></div></div>`;toPanel();
+}
+function flagAns(k){
+  if(G.done)return;G.done=true;const c=G.order[G.i],ok=G.opts[k]===c.n;if(ok)G.s++;else G.wrong.push(c);
+  panel.querySelectorAll(".opts button").forEach((b,i)=>{if(G.opts[i]===c.n)b.classList.add("right");else if(i===k)b.classList.add("wrong")});
+  sel=c;flyTo(c.p[1],c.p[0]);
+  document.getElementById("fb").innerHTML=`<div class="fb"><b>${ok?"✅ Correct!":"❌ Not quite"}</b>${c.f} This is ${esc(c.n)}. Capital: ${esc(c.c)}.</div><button class="big" data-g="flagnext">${G.i+1<G.order.length?"Next flag":"See my score"}</button>`;
+  document.getElementById("fb").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+// Find it on the map
+function mapStudy(){
+  hideAsk();focus=null;sel=null;markCont();
+  panel.innerHTML=`<div class="card"><div class="top"><span>Find it on the map · ${esc(scope)}</span><span>Step 1: study</span></div>
+  <h2>Learn where these 10 are</h2><p class="sub">Tap each one to see it on the globe. Notice its neighbours and shape.</p>
+  <div class="clist">${G.items.map(c=>`<button data-look="${c.i}"><span>${c.f}</span><span><b>${esc(c.n)}</b><small>${esc(c.k)} · capital ${esc(c.c)}</small></span></button>`).join("")}</div>
+  <button class="big" data-g="mapgo">I'm ready, test me</button><button class="big alt" data-g="menu">Back to games</button></div>`;toPanel();
+}
+function mapQ(){
+  const c=G.order[G.i],n=G.order.length;G.tries=0;G.live=true;sel=null;flash=null;focus=null;markCont();
+  const off=(Math.random()<.5?-1:1)*(70+Math.random()*60);flyTo(c.p[1]+off,Math.max(-30,Math.min(45,c.p[0]*.3+10)),1.1);
+  setAsk(`Tap ${c.f} ${esc(c.n)}<small>Spin the globe to find it · ${G.i+1} of ${n}</small>`);
+  panel.innerHTML=`<div class="card"><div class="top"><span>Find it on the map</span><span>${G.i+1} of ${n} · score ${G.s}</span></div>
+  <div class="bar"><i style="width:${G.i/n*100}%"></i></div><p class="prompt">Find ${c.f} ${esc(c.n)} on the globe and tap it.</p>
+  <p class="sub">Two tries for a point. Pinch or press + to zoom.</p><button class="big alt" data-g="reveal">Show me where it is</button></div>`;
+  toPanel();
+}
+function mapTap(t){
+  const c=G.order[G.i];
+  if(t===c){G.s++;G.live=false;sel=c;flash=null;flyTo(c.p[1],c.p[0]);setAsk(`✅ Yes! That's ${esc(c.n)}${nextBtn()}`,"good");mapNext(true);return}
+  G.tries++;flash=t||null;draw();setTimeout(()=>{flash=null;draw()},900);
+  if(G.tries>=2){G.wrong.push(c);reveal(t)}
+  else setAsk(`${t?`That's ${t.f} ${esc(t.n)}.`:"That's the sea."} Try again!<small>Find ${c.f} ${esc(c.n)}</small>`,"bad");
+}
+function reveal(t){
+  const c=G.order[G.i];G.live=false;sel=c;flyTo(c.p[1],c.p[0],Math.max(zoom,1.8));
+  setAsk(`${t?`That was ${esc(t.n)}. `:""}Here is ${c.f} ${esc(c.n)}${nextBtn()}`,"bad");mapNext(false);
+}
+function nextBtn(){return `<button class="askn" data-g="mapnext">${G.i+1<G.order.length?"Next country →":"See my score →"}</button>`}
+ask.addEventListener("click",e=>{const b=e.target.closest("button");if(b)onGame(b)});
+function mapNext(ok){
+  panel.innerHTML=`<div class="card"><div class="top"><span>Find it on the map</span><span>${G.i+1} of ${G.order.length} · score ${G.s}</span></div>
+  <div class="fb"><b>${ok?"✅ Found it!":"📍 Now you know where it is"}</b>${G.order[G.i].f} ${esc(G.order[G.i].n)}. Region: ${esc(G.order[G.i].s||G.order[G.i].k)}. Capital: ${esc(G.order[G.i].c)}.</div>
+  <button class="big" data-g="mapnext">${G.i+1<G.order.length?"Next country":"See my score"}</button></div>`;
+}
+function gameEnd(){
+  G.live=false;hideAsk();sel=null;draw();const n=G.order.length,w=[...new Set(G.wrong)];
+  panel.innerHTML=`<div class="card"><div class="qpic">${G.s>=8?"🏆":G.s>=5?"🌟":"💪"}</div><div class="score">${G.s}/${n}</div>
+  <p class="prompt" style="text-align:center">${G.s>=8?"Amazing memory!":G.s>=5?"Good, it's sticking!":"Study them once more and try again."}</p>
+  ${w.length?`<h3>Practise these again</h3><div class="clist">${w.map(x=>`<button data-i="${x.i}"><span>${x.f}</span><span><b>${esc(x.n)}</b><small>${esc(x.c)}</small></span></button>`).join("")}</div>`:""}
+  <div class="row"><button class="big alt" data-g="same">Same 10 again</button><button class="big" data-g="new">New 10</button></div>
+  <button class="big alt" data-g="menu">Back to games</button></div>`;toPanel();
+}
+function onGame(b){
+  const a=b.dataset.g;
+  if(b.dataset.scope){scope=b.dataset.scope;return gamesMenu()}
+  if(b.dataset.game)return newGame(b.dataset.game);
+  if(b.dataset.look){const c=K.find(x=>x.i===b.dataset.look);sel=c;flyTo(c.p[1],c.p[0],c.a<300000?2.4:1.6);toPanel();return}
+  if(b.dataset.fk!==undefined)return flagAns(+b.dataset.fk);
+  if(a==="menu")return gamesMenu();
+  if(a==="flagquiz"){G.order=shuf(G.items);G.i=0;G.s=0;G.wrong=[];return flagQ()}
+  if(a==="flagnext"){G.i++;return G.i<G.order.length?flagQ():gameEnd()}
+  if(a==="mapgo"){G.order=shuf(G.items);G.i=0;G.s=0;G.wrong=[];return mapQ()}
+  if(a==="reveal"){if(G.live){G.wrong.push(G.order[G.i]);reveal(null)}return}
+  if(a==="mapnext"){G.i++;return G.i<G.order.length?mapQ():gameEnd()}
+  if(a==="same"){G.i=0;return G.mode==="flag"?flagStudy():mapStudy()}
+  if(a==="new")return newGame(G.mode);
+}
+
+// full screen: hides the browser bars so it looks like an app
+const fsb=document.getElementById("fs"),de=document.documentElement;
+const canFS=!!(de.requestFullscreen||de.webkitRequestFullscreen);
+const isFS=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+let wantFS=false;try{wantFS=localStorage.getItem("geoFS")==="1"}catch(e){}
+function goFS(){const r=de.requestFullscreen?de.requestFullscreen({navigationUI:"hide"}):de.webkitRequestFullscreen();
+  Promise.resolve(r).then(()=>{try{screen.orientation.lock("portrait").catch(()=>{})}catch(e){}}).catch(()=>{fsb.textContent="Full screen not available"})}
+function exitFS(){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}
+function fsLabel(){fsb.textContent=isFS()?"✕ Exit full screen":"⛶ Full screen"}
+if(!canFS||matchMedia("(display-mode: standalone)").matches)fsb.style.display="none";
+fsb.onclick=e=>{e.stopPropagation();if(isFS()){exitFS();wantFS=false}else{goFS();wantFS=true}try{localStorage.setItem("geoFS",wantFS?"1":"0")}catch(e){}};
+document.addEventListener("fullscreenchange",()=>{fsLabel();setTimeout(size,200)});document.addEventListener("webkitfullscreenchange",()=>{fsLabel();setTimeout(size,200)});
+// if you chose full screen before, the first tap brings it back
+document.addEventListener("pointerup",()=>{if(!matchMedia("(display-mode: standalone)").matches&&wantFS&&canFS&&!isFS())goFS()},{capture:true});
+
+// load data: light map first, detailed map after
+const W110="https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json",W50="https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json";
+const fixIds=w=>{w.objects.countries.geometries.forEach(g=>{if(g.id==null)g.id=g.properties.name});return w};
+Promise.all([fetch("countries.json").then(r=>r.json()),fetch(W110).then(r=>r.json())]).then(([k,w])=>{
+  K=k;for(const c of K)if(c.g)byG[c.g]=c;
+  fixIds(w);F110=topojson.feature(w,w.objects.countries).features;
+  document.getElementById("load").remove();welcome();size();
+  fetch(W50).then(r=>r.json()).then(w=>{fixIds(w);F50=topojson.feature(w,w.objects.countries).features;draw()}).catch(()=>{});
+}).catch(()=>{document.getElementById("load").textContent="The globe couldn't load. Please reload the page."});
+}
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
+</body>
+</html>
