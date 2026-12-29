@@ -1,0 +1,40 @@
+name: Publish Globe Explorer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save world-countries@5 world-atlas@2.0.2 d3-geo@3 topojson-client@3
+      - run: node build.js
+      - run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
+      - run: |
+          rsvg-convert -w 192 -h 192 site/icon.svg -o site/icon-192.png
+          rsvg-convert -w 512 -h 512 site/icon.svg -o site/icon-512.png
+          cp index.html sw.js manifest.webmanifest site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
